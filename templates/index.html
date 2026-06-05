@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Company OS</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">AC</span>
+      <div>
+        <h1>AI Company OS</h1>
+        <p>Office runtime</p>
+      </div>
+    </div>
+    <nav>
+      <a href="/chat" data-page="chat">CEO Chat</a>
+      <a href="/dashboard" data-page="dashboard">Dashboard</a>
+      <a href="/org" data-page="org">Org Chart</a>
+      <a href="/tasks" data-page="tasks">Task Board</a>
+      <a href="/mail" data-page="mail">Mail</a>
+      <a href="/drive" data-page="drive">Drive</a>
+      <a href="/tools" data-page="tools">Tools</a>
+      <a href="/activity" data-page="activity">Activity</a>
+    </nav>
+    <div class="runtime-card">
+      <span>Runtime</span>
+      <strong id="runtimeModel">Loading</strong>
+      <small id="runtimeUrl"></small>
+    </div>
+  </aside>
+
+  <main class="shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow" id="pageEyebrow">Dashboard</p>
+        <h2 id="pageTitle">Company Overview</h2>
+        <p id="pageCopy">Talk to the CEO, clarify requirements, then watch the team move through delivery gates automatically.</p>
+      </div>
+      <div class="actions">
+        <button id="refreshBtn" type="button">Refresh</button>
+        <button id="startBtn" type="button">Start Runtime</button>
+        <button id="stopBtn" type="button">Stop</button>
+      </div>
+    </header>
+
+    <section id="chatPage" class="page"></section>
+    <section id="dashboardPage" class="page"></section>
+    <section id="orgPage" class="page"></section>
+    <section id="tasksPage" class="page"></section>
+    <section id="mailPage" class="page"></section>
+    <section id="drivePage" class="page"></section>
+    <section id="toolsPage" class="page"></section>
+    <section id="activityPage" class="page"></section>
+  </main>
+
+  <script>
+    window.TASK_STATUSES = {{ statuses|tojson }};
+  </script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
