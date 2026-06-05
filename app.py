@@ -225,7 +225,7 @@ class LLMClient:
         url = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
         text = ""
         try:
-            r = requests.post(f"{url}/api/chat", json={"model": model, "messages": messages, "stream": False, "options": {"temperature": temperature}}, timeout=float(os.getenv("LLM_TIMEOUT_SECONDS", "20")))
+            r = requests.post(f"{url}/api/chat", json={"model": model, "messages": messages, "stream": False, "options": {"temperature": temperature}}, timeout=float(os.getenv("LLM_TIMEOUT_SECONDS", "90")))
             r.raise_for_status()
             text = r.json().get("message", {}).get("content", "")
         except Exception as e:
@@ -451,7 +451,10 @@ def run_tick():
             emp.current_task_id = None
             dev.status = "working"
             dev.current_task_id = task.id
-            send_mail(emp.id, dev.id, "QA failed", json.dumps({"issues": issues, "required_fix": "Revise with specific copy, styling, responsive layout, and required project sections."}), "QA_FAILED", task.id, task.project_id)
+            required_fix = "Revise with substantive content for every requested section, remove placeholders, and satisfy the approved acceptance criteria."
+            if deliverable_kind(project_brief(task.project_id)) == "webpage":
+                required_fix = "Revise with specific copy, styling, responsive layout, and required project sections."
+            send_mail(emp.id, dev.id, "QA failed", json.dumps({"issues": issues, "required_fix": required_fix}), "QA_FAILED", task.id, task.project_id)
             db.session.commit()
             return {"message": "QA failed task and returned it to developer"}
         task.result_summary += "\nQA verified acceptance criteria and approved the deliverable."
@@ -966,16 +969,17 @@ def make_deliverable(task):
 
 def make_markdown_report(task, brief):
     prompt = [
-        {"role": "system", "content": "You are a practical research analyst. Return only a clean Markdown report. Do not create HTML. Do not mention AI."},
-        {"role": "user", "content": f"Project brief:\n{json.dumps(brief.dict(), indent=2) if brief else task.description}\n\nCreate the requested report."},
+        {"role": "system", "content": "You are a practical research analyst. Return only a complete Markdown report. Do not create HTML. Do not mention AI. Do not use placeholders, TODOs, or say sections still need source material. Every requested section must contain substantive analysis."},
+        {"role": "user", "content": f"Project brief:\n{json.dumps(brief.dict(), indent=2) if brief else task.description}\n\nCreate the requested report. Include an executive summary, concrete rankings or comparisons when requested, and useful conclusions. If the brief asks for references, include a References section with source names or URLs known from the available context."},
     ]
     md = LLMClient().chat(os.getenv("OLLAMA_MODEL", "llama3.2:3b"), prompt, 0.3)
     if not md.strip().startswith("#") or "<html" in md.lower():
         sections = loads(brief.content_requirements) if brief else ["Summary", "Details", "Observations", "Conclusion"]
         md = "# " + (Project.query.get(task.project_id).title if task.project_id else "Report") + "\n\n"
-        md += "## Request\n" + task.description + "\n\n"
+        md += "## Delivery Blocked\nThe report generator did not produce a usable Markdown report. This deliverable must be revised before QA can pass it.\n\n"
+        md += "## Approved Request\n" + task.description + "\n\n"
         for section in sections:
-            md += f"## {section}\n- This section is prepared from the approved project brief and should be completed with the required source material.\n\n"
+            md += f"## {section}\n- Pending substantive content.\n\n"
     return md
 
 
@@ -1053,6 +1057,17 @@ def strict_qa(task):
             issues.append("Final output is too thin to be a professional customer-facing page.")
     else:
         lower = content.lower()
+        banned = [
+            "should be completed with the required source material",
+            "pending substantive content",
+            "delivery blocked",
+            "todo",
+            "placeholder",
+            "lorem ipsum",
+            "prepared from the approved project brief",
+        ]
+        if any(term in lower for term in banned):
+            issues.append("Deliverable contains placeholder or unfinished content.")
         expected_ext = requested_extension(brief)
         if file and expected_ext and not file.name.lower().endswith(expected_ext):
             issues.append(f"Deliverable must use the requested {expected_ext} format.")
@@ -1065,6 +1080,9 @@ def strict_qa(task):
             issues.append("Report output contains unrelated webpage content.")
         if len(content.strip()) < 250:
             issues.append("Deliverable is too thin for the approved brief.")
+        words = re.findall(r"[a-zA-Z]{4,}", content)
+        if len(words) < max(250, 35 * len(loads(brief.content_requirements))):
+            issues.append("Deliverable does not contain enough substantive written analysis for the approved brief.")
     return not issues, issues
 
 
@@ -1076,6 +1094,9 @@ def ceo_review(task):
     if kind == "webpage" and not strong_html(content, brief):
         issues.append("Deliverable does not clear the CEO quality bar for a polished customer-facing page.")
     elif brief and brief.client_request:
+        lower = content.lower()
+        if any(term in lower for term in ["pending substantive content", "delivery blocked", "should be completed with the required source material", "placeholder", "todo"]):
+            issues.append("The deliverable still contains unfinished placeholder text.")
         request_terms = [w for w in brief.client_request.lower().replace(".", " ").split() if len(w) > 6][:4]
         if request_terms and not any(w in content.lower() for w in request_terms):
             issues.append("The work does not clearly match the client request.")
